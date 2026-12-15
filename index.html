@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ditado Zap</title>
+<meta name="theme-color" content="#151514">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--bg:#151514;--card:#222220;--ink:#f4f4f2;--mute:#a3a39e;--acc:#8DF768;--red:#ff5c5c}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column}
+header{display:flex;align-items:center;justify-content:space-between;padding:14px 18px}
+h1{font-size:22px;margin:0;letter-spacing:-.01em}
+h1 b{color:var(--acc)}
+button{font:inherit;color:inherit;border:0;border-radius:14px;min-height:48px;padding:0 16px;background:var(--card);cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+main{flex:1;display:flex;flex-direction:column;gap:14px;padding:0 18px 18px;max-width:720px;width:100%;margin:0 auto}
+#to{display:flex;align-items:center;gap:10px;background:var(--card);border-radius:16px;padding:12px 14px}
+#to span{color:var(--mute)}
+#to strong{flex:1;font-size:19px}
+#chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+#chips button{flex:none;min-height:44px;border-radius:22px}
+#chips button.on{background:var(--acc);color:#151514;font-weight:700}
+#txt{flex:1;min-height:150px;width:100%;resize:none;background:var(--card);color:var(--ink);border:2px solid transparent;border-radius:18px;padding:16px;font:22px/1.45 inherit;font-family:inherit}
+#txt:focus{border-color:#3a3a37;outline:0}
+#live{color:var(--mute);min-height:26px;font-size:16px}
+#status{font-size:15px;color:var(--mute);text-align:center;min-height:22px}
+#mic{align-self:center;width:132px;height:132px;border-radius:50%;background:var(--acc);color:#151514;display:grid;place-items:center;transition:transform .15s}
+#mic svg{width:56px;height:56px}
+#mic.on{background:var(--red);color:#fff;animation:p 1.4s infinite}
+@keyframes p{0%{box-shadow:0 0 0 0 rgba(255,92,92,.55)}100%{box-shadow:0 0 0 28px rgba(255,92,92,0)}}
+@media(prefers-reduced-motion:reduce){#mic.on{animation:none}}
+.row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+#send{grid-column:1/-1;background:var(--acc);color:#151514;font-weight:800;font-size:19px;min-height:60px}
+#help{color:var(--mute);font-size:15px;background:var(--card);border-radius:16px;padding:12px 16px}
+#help b{color:var(--ink)}
+dialog{background:var(--bg);color:var(--ink);border:1px solid #333;border-radius:20px;width:min(560px,94vw);padding:20px}
+dialog::backdrop{background:rgba(0,0,0,.7)}
+dialog h2{margin:0 0 6px;font-size:20px}
+dialog p{color:var(--mute);margin:0 0 14px;font-size:15px}
+form.add{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-bottom:12px}
+input{font:16px inherit;font-family:inherit;background:var(--card);color:var(--ink);border:1px solid #3a3a37;border-radius:12px;padding:12px;min-height:48px;width:100%}
+form.add button{grid-column:1/-1;background:var(--acc);color:#151514;font-weight:700}
+ul{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:6px}
+li{display:flex;align-items:center;gap:10px;background:var(--card);border-radius:12px;padding:8px 8px 8px 14px}
+li span{flex:1}
+li small{color:var(--mute)}
+label.opt{display:flex;gap:10px;align-items:center;margin:6px 0;font-size:15px}
+label.opt input{width:22px;min-height:22px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Ditado <b>Zap</b></h1>
+  <button id="cfg" aria-label="Contatos e ajustes">Contatos</button>
+</header>
+<main>
+  <div id="to"><span>Para:</span><strong id="toName">qualquer contato</strong><button id="toClear" aria-label="Limpar contato">✕</button></div>
+  <div id="chips"></div>
+  <textarea id="txt" placeholder="Toque no microfone e fale. Ex: &quot;mensagem para João&quot;, depois o texto, e no fim &quot;enviar&quot;."></textarea>
+  <div id="live" aria-live="polite"></div>
+  <button id="mic" aria-label="Ligar microfone"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2Z"/></svg></button>
+  <div id="status">Toque no microfone para começar</div>
+  <div class="row">
+    <button id="undo">Desfazer</button>
+    <button id="clear">Limpar</button>
+    <button id="copy">Copiar</button>
+    <button id="send">Abrir no WhatsApp</button>
+  </div>
+  <div id="help">
+    <b>Comandos de voz:</b> "mensagem para <i>nome</i>" · "enviar" · "apagar" (última frase) · "apagar tudo" · "vírgula" · "ponto" · "interrogação" · "exclamação" · "nova linha" · "parar"
+  </div>
+</main>
+
+<dialog id="dlg">
+  <h2>Contatos favoritos</h2>
+  <p>Salve quem você mais manda mensagem. Os dados ficam só neste celular.</p>
+  <form class="add" id="addF">
+    <input id="cName" placeholder="Nome (ex: João)" autocomplete="off" required>
+    <input id="cPhone" placeholder="DDD + número" inputmode="tel" autocomplete="off" required>
+    <button type="submit">Salvar contato</button>
+  </form>
+  <ul id="list"></ul>
+  <label class="opt"><input type="checkbox" id="optAuto"> Ligar o microfone ao abrir o app</label>
+  <label class="opt"><input type="checkbox" id="optRead"> Ler a mensagem em voz alta antes de abrir o WhatsApp</label>
+  <button id="close" style="width:100%;margin-top:10px">Fechar</button>
+</dialog>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const store = {
+  get(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d }catch(e){ return d } },
+  set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)) }catch(e){} }
+};
+let contacts = store.get('dz.contacts', []);
+let opts = store.get('dz.opts', {auto:true, read:true});
+let current = null;          // contato escolhido
+let segs = [];               // trechos ditados (para desfazer)
+let listening = false, rec = null;
+
+const norm = s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^\w\s]/g,'').trim();
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const phone = p => { let d = String(p).replace(/\D/g,''); if (d.length === 10 || d.length === 11) d = '55' + d; return d };
+const status = t => $('status').textContent = t;
+
+function render(){
+  $('toName').textContent = current ? current.name : 'qualquer contato';
+  $('toClear').hidden = !current;
+  $('chips').innerHTML = contacts.map((c,i) => `<button data-i="${i}" class="${current && current.phone===c.phone ? 'on':''}">${esc(c.name)}</button>`).join('');
+  $('list').innerHTML = contacts.length ? contacts.map((c,i) => `<li><span>${esc(c.name)}<br><small>+${esc(c.phone)}</small></span><button data-del="${i}" aria-label="Remover">Remover</button></li>`).join('') : '<li><span><small>Nenhum contato salvo ainda.</small></span></li>';
+  $('optAuto').checked = !!opts.auto; $('optRead').checked = !!opts.read;
+}
+function setText(){ $('txt').value = segs.join('').replace(/^\s+/,''); }
+function readText(){ segs = $('txt').value ? [$('txt').value] : []; }
+
+function speak(t, cb){
+  if (!('speechSynthesis' in window)) { cb && cb(); return }
+  try{
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(t); u.lang = 'pt-BR'; u.rate = 1.05;
+    u.onend = () => cb && cb(); u.onerror = () => cb && cb();
+    speechSynthesis.speak(u);
+  }catch(e){ cb && cb() }
+}
+
+// Converte palavras ditadas em pontuação
+function punct(t){
+  return (' ' + t + ' ')
+    .replace(/\s+v[íi]rgula\s+/gi, ', ')
+    .replace(/\s+ponto de interroga[çc][ãa]o\s+|\s+interroga[çc][ãa]o\s+/gi, '? ')
+    .replace(/\s+ponto de exclama[çc][ãa]o\s+|\s+exclama[çc][ãa]o\s+/gi, '! ')
+    .replace(/\s+dois pontos\s+/gi, ': ')
+    .replace(/\s+ponto final\s+|\s+ponto\s+/gi, '. ')
+    .replace(/\s+(nova linha|pr[óo]xima linha|par[áa]grafo)\s+/gi, '\n')
+    .replace(/\s+([,.?!:])/g, '$1')
+    .trim()
+    .replace(/([.?!]\s+|\n)([a-zà-ú])/g, (m,a,b) => a + b.toUpperCase());
+}
+
+function findContact(name){
+  const n = norm(name); if (!n) return null;
+  return contacts.find(c => norm(c.name) === n) || contacts.find(c => n.startsWith(norm(c.name)) || norm(c.name).startsWith(n)) || null;
+}
+
+// Processa uma frase final reconhecida
+function handle(raw){
+  let t = raw.trim(); const n = norm(t);
+  if (!n) return;
+  if (n === 'parar' || n === 'pare') { stop(); status('Microfone desligado'); return }
+  if (n === 'apagar tudo' || n === 'limpar tudo' || n === 'limpar') { segs = []; setText(); speak('Apagado'); return }
+  if (n === 'apagar' || n === 'apagar ultima' || n === 'apagar ultima frase' || n === 'desfazer') { segs.pop(); setText(); speak('Ok'); return }
+  if (n === 'trocar contato' || n === 'sem contato') { current = null; render(); speak('Contato removido'); return }
+
+  // "mensagem para João ..." ou "para João ..."
+  const m = t.match(/^(?:mensagem|mandar mensagem|manda mensagem|enviar mensagem|escrever)?\s*(?:para|pra|pro)\s+(.+)$/i);
+  if (m) {
+    const words = m[1].split(/\s+/);
+    for (let k = Math.min(3, words.length); k >= 1; k--) {
+      const c = findContact(words.slice(0,k).join(' '));
+      if (c) { current = c; render(); t = words.slice(k).join(' '); speak('Mensagem para ' + c.name); break }
+    }
+    if (!current && words.length <= 3) { speak('Não achei ' + m[1] + ' nos contatos. Vou abrir o WhatsApp para você escolher.'); return }
+    if (!norm(t)) return;
+  }
+
+  // termina com "enviar"
+  let send = false;
+  const e = t.match(/^(.*?)[\s,.]*\b(enviar|envia|manda|mandar)( mensagem)?[.!]?$/i);
+  if (e) { send = true; t = e[1] }
+  if (norm(t)) {
+    let x = punct(t);
+    const prev = segs.join('').trim();
+    if (!prev || /[.?!]$/.test(prev) || /\n$/.test(segs.join(''))) x = x.charAt(0).toUpperCase() + x.slice(1);
+    segs.push((segs.length ? ' ' : '') + x); setText();
+  }
+  if (send) doSend(true);
+}
+
+function doSend(byVoice){
+  readText();
+  const text = $('txt').value.trim();
+  if (!text) { speak('A mensagem está vazia'); status('Fale a mensagem antes de enviar'); return }
+  stop();
+  const url = 'https://wa.me/' + (current ? current.phone : '') + '?text=' + encodeURIComponent(text);
+  const go = () => {
+    status('Abrindo o WhatsApp. Toque em enviar lá.');
+    store.set('dz.last', text);
+    location.href = url;
+  };
+  if (opts.read && byVoice) speak((current ? 'Para ' + current.name + '. ' : '') + text, go); else go();
+}
+
+// Reconhecimento de voz
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+function start(){
+  if (!SR) { status('Este navegador não tem ditado. Use o Chrome.'); return }
+  if (listening) return;
+  listening = true; $('mic').classList.add('on'); $('mic').setAttribute('aria-label','Desligar microfone');
+  status('Ouvindo… fale naturalmente');
+  loop();
+}
+function loop(){
+  if (!listening) return;
+  rec = new SR(); rec.lang = 'pt-BR'; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+  rec.onresult = ev => {
+    let fin = '', tmp = '';
+    for (let i = ev.resultIndex; i < ev.results.length; i++) {
+      const r = ev.results[i]; if (r.isFinal) fin += r[0].transcript; else tmp += r[0].transcript;
+    }
+    $('live').textContent = tmp;
+    if (fin) { $('live').textContent = ''; handle(fin) }
+  };
+  rec.onerror = ev => {
+    if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { stop(); status('Permita o microfone para este app nas configurações do Chrome') }
+  };
+  rec.onend = () => { if (listening) setTimeout(loop, 150) };
+  try { rec.start() } catch(e) { setTimeout(loop, 400) }
+}
+function stop(){
+  listening = false; $('mic').classList.remove('on'); $('mic').setAttribute('aria-label','Ligar microfone');
+  try { rec && rec.abort() } catch(e) {}
+  $('live').textContent = ''; status('Microfone desligado. Toque para falar.');
+}
+
+// Eventos
+$('mic').onclick = () => listening ? stop() : start();
+$('send').onclick = () => doSend(false);
+$('undo').onclick = () => { readText(); segs.pop(); setText() };
+$('clear').onclick = () => { segs = []; setText() };
+$('copy').onclick = async () => { try { await navigator.clipboard.writeText($('txt').value); status('Texto copiado') } catch(e) { $('txt').select(); status('Selecione e copie manualmente') } };
+$('txt').oninput = readText;
+$('toClear').onclick = () => { current = null; render() };
+$('chips').onclick = ev => { const b = ev.target.closest('button[data-i]'); if (!b) return; const c = contacts[+b.dataset.i]; current = current && current.phone === c.phone ? null : c; render() };
+$('cfg').onclick = () => { render(); $('dlg').showModal() };
+$('close').onclick = () => $('dlg').close();
+$('addF').onsubmit = ev => {
+  ev.preventDefault();
+  const name = $('cName').value.trim(), p = phone($('cPhone').value);
+  if (!name || p.length < 12) { $('cPhone').setCustomValidity('Informe DDD + número'); $('cPhone').reportValidity(); return }
+  contacts = contacts.filter(c => norm(c.name) !== norm(name)).concat({name, phone:p});
+  contacts.sort((a,b) => a.name.localeCompare(b.name,'pt-BR'));
+  store.set('dz.contacts', contacts); $('addF').reset(); render();
+};
+$('cPhone').oninput = () => $('cPhone').setCustomValidity('');
+$('list').onclick = ev => { const b = ev.target.closest('button[data-del]'); if (!b) return; contacts.splice(+b.dataset.del,1); store.set('dz.contacts', contacts); render() };
+$('optAuto').onchange = () => { opts.auto = $('optAuto').checked; store.set('dz.opts', opts) };
+$('optRead').onchange = () => { opts.read = $('optRead').checked; store.set('dz.opts', opts) };
+
+render();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+// Tenta ligar o microfone ao abrir (o Chrome pode exigir um toque na primeira vez)
+if (opts.auto && SR) setTimeout(start, 400);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { stop(); return }
+  const last = store.get('dz.last', null);
+  if (last && $('txt').value.trim() === last) { segs = []; setText(); store.set('dz.last', null); status('Pronto para a próxima mensagem') }
+  if (opts.auto && SR) setTimeout(start, 300);
+});
+}
+</script>
+</body>
+</html>
