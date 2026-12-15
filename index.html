@@ -24,6 +24,13 @@ main{flex:1;display:flex;flex-direction:column;gap:14px;padding:0 18px 18px;max-
 #chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
 #chips button{flex:none;min-height:44px;border-radius:22px}
 #chips button.on{background:var(--acc);color:#151514;font-weight:700}
+#acc{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#acc button{border:2px solid #3a3a37;font-weight:600}
+#acc button.on{border-color:var(--acc);color:var(--acc)}
+#fb{display:none;background:var(--acc);color:#151514;font-weight:800;min-height:64px;font-size:19px}
+#fb.show{display:block}
+select{font:16px inherit;font-family:inherit;background:var(--card);color:var(--ink);border:1px solid #3a3a37;border-radius:12px;padding:12px;min-height:48px;width:100%;grid-column:1/-1}
+.tag{font-size:12px;padding:2px 8px;border-radius:10px;background:#333;color:var(--mute);margin-left:6px}
 #txt{flex:1;min-height:150px;width:100%;resize:none;background:var(--card);color:var(--ink);border:2px solid transparent;border-radius:18px;padding:16px;font:22px/1.45 inherit;font-family:inherit}
 #txt:focus{border-color:#3a3a37;outline:0}
 #live{color:var(--mute);min-height:26px;font-size:16px}
@@ -59,6 +66,7 @@ label.opt input{width:22px;min-height:22px}
 </header>
 <main>
   <div id="to"><span>Para:</span><strong id="toName">qualquer contato</strong><button id="toClear" aria-label="Limpar contato">✕</button></div>
+  <div id="acc" role="group" aria-label="Conta do WhatsApp"><button data-a="pessoal">Pessoal</button><button data-a="business">Business</button></div>
   <div id="chips"></div>
   <textarea id="txt" placeholder="Toque no microfone e fale. Ex: &quot;mensagem para João&quot;, depois o texto, e no fim &quot;enviar&quot;."></textarea>
   <div id="live" aria-live="polite"></div>
@@ -69,9 +77,10 @@ label.opt input{width:22px;min-height:22px}
     <button id="clear">Limpar</button>
     <button id="copy">Copiar</button>
     <button id="send">Abrir no WhatsApp</button>
+    <button id="fb" style="grid-column:1/-1">Toque para abrir no WhatsApp</button>
   </div>
   <div id="help">
-    <b>Comandos de voz:</b> "mensagem para <i>nome</i>" · "enviar" · "apagar" (última frase) · "apagar tudo" · "vírgula" · "ponto" · "interrogação" · "exclamação" · "nova linha" · "parar"
+    <b>Comandos de voz:</b> "mensagem para <i>nome</i>" · "pelo business" · "pelo pessoal" · "enviar" · "apagar" (última frase) · "apagar tudo" · "vírgula" · "ponto" · "interrogação" · "exclamação" · "nova linha" · "parar"
   </div>
 </main>
 
@@ -81,6 +90,7 @@ label.opt input{width:22px;min-height:22px}
   <form class="add" id="addF">
     <input id="cName" placeholder="Nome (ex: João)" autocomplete="off" required>
     <input id="cPhone" placeholder="DDD + número" inputmode="tel" autocomplete="off" required>
+    <select id="cAcc" aria-label="Conta padrão"><option value="pessoal">Enviar pelo WhatsApp Pessoal</option><option value="business">Enviar pelo WhatsApp Business</option></select>
     <button type="submit">Salvar contato</button>
   </form>
   <ul id="list"></ul>
@@ -99,6 +109,10 @@ const store = {
 let contacts = store.get('dz.contacts', []);
 let opts = store.get('dz.opts', {auto:true, read:true});
 let current = null;          // contato escolhido
+let acc = store.get('dz.acc', 'pessoal'); // conta: pessoal | business
+const PKG = {pessoal:'com.whatsapp', business:'com.whatsapp.w4b'};
+const ACCN = {pessoal:'WhatsApp Pessoal', business:'WhatsApp Business'};
+function setAcc(a){ acc = a; store.set('dz.acc', a); render() }
 let segs = [];               // trechos ditados (para desfazer)
 let listening = false, rec = null;
 
@@ -110,8 +124,10 @@ const status = t => $('status').textContent = t;
 function render(){
   $('toName').textContent = current ? current.name : 'qualquer contato';
   $('toClear').hidden = !current;
+  for (const b of $('acc').children) b.classList.toggle('on', b.dataset.a === acc);
+  $('send').textContent = 'Abrir no ' + ACCN[acc];
   $('chips').innerHTML = contacts.map((c,i) => `<button data-i="${i}" class="${current && current.phone===c.phone ? 'on':''}">${esc(c.name)}</button>`).join('');
-  $('list').innerHTML = contacts.length ? contacts.map((c,i) => `<li><span>${esc(c.name)}<br><small>+${esc(c.phone)}</small></span><button data-del="${i}" aria-label="Remover">Remover</button></li>`).join('') : '<li><span><small>Nenhum contato salvo ainda.</small></span></li>';
+  $('list').innerHTML = contacts.length ? contacts.map((c,i) => `<li><span>${esc(c.name)}<span class="tag">${c.acc === 'business' ? 'Business' : 'Pessoal'}</span><br><small>+${esc(c.phone)}</small></span><button data-del="${i}" aria-label="Remover">Remover</button></li>`).join('') : '<li><span><small>Nenhum contato salvo ainda.</small></span></li>';
   $('optAuto').checked = !!opts.auto; $('optRead').checked = !!opts.read;
 }
 function setText(){ $('txt').value = segs.join('').replace(/^\s+/,''); }
@@ -155,17 +171,26 @@ function handle(raw){
   if (n === 'apagar' || n === 'apagar ultima' || n === 'apagar ultima frase' || n === 'desfazer') { segs.pop(); setText(); speak('Ok'); return }
   if (n === 'trocar contato' || n === 'sem contato') { current = null; render(); speak('Contato removido'); return }
 
-  // "mensagem para João ..." ou "para João ..."
+  // escolha de conta por voz: "pelo business", "pela empresa", "pelo pessoal"
+  const BIZ = /\b(?:pelo|pela|no|na|via)\s+(?:whatsapp\s+)?(?:business|bisness|bussiness|empresa|corporativo|comercial|trabalho)\b/i;
+  const PES = /\b(?:pelo|pela|no|na|via)\s+(?:whatsapp\s+)?(?:pessoal|particular)\b/i;
+  let accSaid = null;
+  if (BIZ.test(t)) { accSaid = 'business'; t = t.replace(BIZ, ' ').replace(/\s+/g,' ').trim() }
+  else if (PES.test(t)) { accSaid = 'pessoal'; t = t.replace(PES, ' ').replace(/\s+/g,' ').trim() }
+  if (accSaid && !norm(t)) { setAcc(accSaid); speak('Ok, ' + ACCN[accSaid]); return }
+
+  // "mensagem para João ..." ou "para João ..." 
   const m = t.match(/^(?:mensagem|mandar mensagem|manda mensagem|enviar mensagem|escrever)?\s*(?:para|pra|pro)\s+(.+)$/i);
   if (m) {
     const words = m[1].split(/\s+/);
     for (let k = Math.min(3, words.length); k >= 1; k--) {
       const c = findContact(words.slice(0,k).join(' '));
-      if (c) { current = c; render(); t = words.slice(k).join(' '); speak('Mensagem para ' + c.name); break }
+      if (c) { current = c; if (c.acc) acc = c.acc; render(); t = words.slice(k).join(' '); speak('Mensagem para ' + c.name); break }
     }
     if (!current && words.length <= 3) { speak('Não achei ' + m[1] + ' nos contatos. Vou abrir o WhatsApp para você escolher.'); return }
-    if (!norm(t)) return;
   }
+  if (accSaid) setAcc(accSaid);
+  if (m && !norm(t)) return;
 
   // termina com "enviar"
   let send = false;
@@ -180,18 +205,26 @@ function handle(raw){
   if (send) doSend(true);
 }
 
+const nav = u => window.__nav ? window.__nav(u) : (location.href = u);
 function doSend(byVoice){
   readText();
   const text = $('txt').value.trim();
   if (!text) { speak('A mensagem está vazia'); status('Fale a mensagem antes de enviar'); return }
   stop();
-  const url = 'https://wa.me/' + (current ? current.phone : '') + '?text=' + encodeURIComponent(text);
+  const q = (current ? 'phone=' + current.phone + '&' : '') + 'text=' + encodeURIComponent(text);
+  const web = 'https://wa.me/' + (current ? current.phone : '') + '?text=' + encodeURIComponent(text);
+  const url = 'intent://send/?' + q + '#Intent;scheme=whatsapp;package=' + PKG[acc] + ';S.browser_fallback_url=' + encodeURIComponent(web) + ';end';
   const go = () => {
-    status('Abrindo o WhatsApp. Toque em enviar lá.');
+    status('Abrindo o ' + ACCN[acc] + '. Toque em enviar lá.');
     store.set('dz.last', text);
-    location.href = url;
+    $('fb').textContent = 'Toque para abrir no ' + ACCN[acc];
+    $('fb').onclick = () => nav(url);
+    nav(url);
+    // se o Chrome não abrir sozinho, mostra um botão grande
+    setTimeout(() => { if (!document.hidden) $('fb').classList.add('show') }, 1500);
   };
-  if (opts.read && byVoice) speak((current ? 'Para ' + current.name + '. ' : '') + text, go); else go();
+  const who = (current ? 'Para ' + current.name + ', ' : '') + 'pelo ' + (acc === 'business' ? 'Business' : 'Pessoal') + '. ';
+  if (opts.read && byVoice) speak(who + text, go); else go();
 }
 
 // Reconhecimento de voz
@@ -233,15 +266,16 @@ $('undo').onclick = () => { readText(); segs.pop(); setText() };
 $('clear').onclick = () => { segs = []; setText() };
 $('copy').onclick = async () => { try { await navigator.clipboard.writeText($('txt').value); status('Texto copiado') } catch(e) { $('txt').select(); status('Selecione e copie manualmente') } };
 $('txt').oninput = readText;
+$('acc').onclick = ev => { const b = ev.target.closest('button[data-a]'); if (b) setAcc(b.dataset.a) };
 $('toClear').onclick = () => { current = null; render() };
-$('chips').onclick = ev => { const b = ev.target.closest('button[data-i]'); if (!b) return; const c = contacts[+b.dataset.i]; current = current && current.phone === c.phone ? null : c; render() };
+$('chips').onclick = ev => { const b = ev.target.closest('button[data-i]'); if (!b) return; const c = contacts[+b.dataset.i]; current = current && current.phone === c.phone ? null : c; if (current && current.acc) acc = current.acc; render() };
 $('cfg').onclick = () => { render(); $('dlg').showModal() };
 $('close').onclick = () => $('dlg').close();
 $('addF').onsubmit = ev => {
   ev.preventDefault();
   const name = $('cName').value.trim(), p = phone($('cPhone').value);
   if (!name || p.length < 12) { $('cPhone').setCustomValidity('Informe DDD + número'); $('cPhone').reportValidity(); return }
-  contacts = contacts.filter(c => norm(c.name) !== norm(name)).concat({name, phone:p});
+  contacts = contacts.filter(c => norm(c.name) !== norm(name)).concat({name, phone:p, acc:$('cAcc').value});
   contacts.sort((a,b) => a.name.localeCompare(b.name,'pt-BR'));
   store.set('dz.contacts', contacts); $('addF').reset(); render();
 };
@@ -255,7 +289,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 // Tenta ligar o microfone ao abrir (o Chrome pode exigir um toque na primeira vez)
 if (opts.auto && SR) setTimeout(start, 400);
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { stop(); return }
+  if (document.hidden) { stop(); $('fb').classList.remove('show'); return }
   const last = store.get('dz.last', null);
   if (last && $('txt').value.trim() === last) { segs = []; setText(); store.set('dz.last', null); status('Pronto para a próxima mensagem') }
   if (opts.auto && SR) setTimeout(start, 300);
